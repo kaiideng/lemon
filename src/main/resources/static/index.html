@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>服务故障多米诺骨牌拦截面板</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Microsoft Yahei', sans-serif;
+        }
+        
+        body {
+            background-color: #f5f7fa;
+            padding: 20px;
+        }
+        
+        .dashboard-container {
+            max-width: 1600px;
+            margin: 0 auto;
+        }
+        
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            padding: 10px;
+            background-color: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        
+        .service-status {
+            display: flex;
+            gap: 10px;
+        }
+        
+        .status-indicator {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+        
+        .status-running {
+            background-color: #52c41a;
+        }
+        
+        .status-down {
+            background-color: #ff4d4f;
+        }
+        
+        .main-content {
+            display: grid;
+            grid-template-columns: 1fr 3fr;
+            gap: 20px;
+        }
+        
+        .control-panel {
+            background-color: white;
+            border-radius: 8px;
+            padding: 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        
+        .control-section {
+            margin-bottom: 20px;
+            padding-bottom: 20px;
+            border-bottom: 1px solid #f0f0f0;
+        }
+        
+        .control-section:last-child {
+            margin-bottom: 0;
+            padding-bottom: 0;
+            border-bottom: none;
+        }
+        
+        h2 {
+            font-size: 18px;
+            margin-bottom: 15px;
+            color: #333;
+        }
+        
+        h3 {
+            font-size: 16px;
+            margin-bottom: 10px;
+            color: #333;
+        }
+        
+        .form-group {
+            margin-bottom: 10px;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 5px;
+            color: #666;
+        }
+        
+        select, input, button {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+        
+        button {
+            background-color: #1890ff;
+            color: white;
+            border: none;
+            cursor: pointer;
+            transition: background-color 0.3s;
+        }
+        
+        button:hover {
+            background-color: #40a9ff;
+        }
+        
+        .visualization-panel {
+            background-color: white;
+            border-radius: 8px;
+            padding: 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        
+        #dominoChart {
+            width: 100%;
+            height: 600px;
+        }
+        
+        .simulation-result {
+            margin-top: 20px;
+            padding: 15px;
+            background-color: #f9f9f9;
+            border-radius: 4px;
+        }
+        
+        .conflict-alert {
+            margin-top: 10px;
+            padding: 10px;
+            background-color: #fff2f0;
+            border: 1px solid #ffccc7;
+            border-radius: 4px;
+            color: #ff4d4f;
+        }
+        
+        @media (max-width: 1200px) {
+            .main-content {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="dashboard-container">
+        <div class="header">
+            <h1>服务故障多米诺骨牌拦截面板</h1>
+            <div class="service-status">
+                <span>运行中: <span class="status-indicator status-running"></span> 200</span>
+                <span>故障: <span class="status-indicator status-down"></span> 0</span>
+            </div>
+        </div>
+        
+        <div class="main-content">
+            <div class="control-panel">
+                <div class="control-section">
+                    <h2>模拟故障</h2>
+                    <div class="form-group">
+                        <label for="failedService">选择故障服务:</label>
+                        <select id="failedService">
+                            <option value="serviceA">Service A</option>
+                            <option value="serviceB">Service B</option>
+                            <option value="serviceC">Service C</option>
+                            <option value="serviceD">Service D</option>
+                            <option value="serviceE">Service E</option>
+                        </select>
+                    </div>
+                    <button id="simulateFailure">模拟故障</button>
+                </div>
+                
+                <div class="control-section">
+                    <h2>模拟拦截</h2>
+                    <div class="form-group">
+                        <label for="cutService">选择要切断的服务:</label>
+                        <select id="cutService">
+                            <option value="serviceA">Service A</option>
+                            <option value="serviceB">Service B</option>
+                            <option value="serviceC">Service C</option>
+                            <option value="serviceD">Service D</option>
+                            <option value="serviceE">Service E</option>
+                        </select>
+                    </div>
+                    <button id="simulateCut">模拟拦截</button>
+                </div>
+                
+                <div class="control-section">
+                    <h2>修改保护策略</h2>
+                    <div class="form-group">
+                        <label for="strategyService">选择服务:</label>
+                        <select id="strategyService">
+                            <option value="serviceA">Service A</option>
+                            <option value="serviceB">Service B</option>
+                            <option value="serviceC">Service C</option>
+                            <option value="serviceD">Service D</option>
+                            <option value="serviceE">Service E</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="strategyType">策略类型:</label>
+                        <select id="strategyType">
+                            <option value="circuit-breaker">断路器</option>
+                            <option value="rate-limiter">限流</option>
+                            <option value="timeout">超时</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="strategyValue">策略值:</label>
+                        <input type="number" id="strategyValue" min="1" max="10000" value="5000">
+                    </div>
+                    <button id="applyStrategy">应用策略</button>
+                </div>
+            </div>
+            
+            <div class="visualization-panel">
+                <h2>多米诺效应可视化</h2>
+                <div id="dominoChart"></div>
+                <div id="simulationResult" class="simulation-result" style="display: none;"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Initialize ECharts
+        const chart = echarts.init(document.getElementById('dominoChart'));
+        
+        // Initial chart option
+        const option = {
+            title: {
+                text: '服务依赖关系'
+            },
+            tooltip: {
+                trigger: 'item',
+                formatter: '{b}: {c}'
+            },
+            series: [{
+                type: 'graph',
+                layout: 'force',
+                animation: true,
+                label: {
+                    show: true,
+                    position: 'right',
+                    formatter: '{b}'
+                },
+                draggable: true,
+                data: [
+                    { name: 'Service A', value: 1, category: 0, itemStyle: { color: '#52c41a' } },
+                    { name: 'Service B', value: 1, category: 0, itemStyle: { color: '#52c41a' } },
+                    { name: 'Service C', value: 1, category: 0, itemStyle: { color: '#52c41a' } },
+                    { name: 'Service D', value: 1, category: 0, itemStyle: { color: '#52c41a' } },
+                    { name: 'Service E', value: 1, category: 0, itemStyle: { color: '#52c41a' } }
+                ],
+                links: [
+                    { source: 'Service A', target: 'Service B', value: 1 },
+                    { source: 'Service A', target: 'Service C', value: 1 },
+                    { source: 'Service B', target: 'Service D', value: 1 },
+                    { source: 'Service C', target: 'Service E', value: 1 }
+                ],
+                categories: [{
+                    name: '服务'
+                }],
+                roam: true,
+                emphasis: {
+                    lineStyle: {
+                        width: 10
+                    }
+                }
+            }]
+        };
+        
+        chart.setOption(option);
+        
+        // Handle window resize
+        window.addEventListener('resize', function() {
+            chart.resize();
+        });
+        
+        // Simulate failure button click
+        document.getElementById('simulateFailure').addEventListener('click', function() {
+            const failedService = document.getElementById('failedService').value;
+            const chartData = chart.getOption();
+            
+            // Reset all services to running
+            chartData.series[0].data.forEach(item => {
+                item.itemStyle.color = '#52c41a';
+            });
+            
+            // Set failed service to down
+            const failedIndex = chartData.series[0].data.findIndex(item => item.name === failedService);
+            if (failedIndex !== -1) {
+                chartData.series[0].data[failedIndex].itemStyle.color = '#ff4d4f';
+            }
+            
+            // Show simulation result
+            const resultDiv = document.getElementById('simulationResult');
+            resultDiv.style.display = 'block';
+            resultDiv.innerHTML = `<h3>故障模拟结果</h3>
+                <p>初始故障服务: ${failedService}</p>
+                <p>受影响服务: Service B, Service C, Service D, Service E</p>
+                <p>故障顺序: Service A → Service B → Service D → Service C → Service E</p>
+                <p>预计故障时间: 0ms → 500ms → 1000ms → 1500ms → 2000ms</p>`;
+            
+            chart.setOption(chartData);
+        });
+        
+        // Simulate cut button click
+        document.getElementById('simulateCut').addEventListener('click', function() {
+            const cutService = document.getElementById('cutService').value;
+            const chartData = chart.getOption();
+            
+            // Reset all services to running
+            chartData.series[0].data.forEach(item => {
+                item.itemStyle.color = '#52c41a';
+            });
+            
+            // Set failed service to down (simulating initial failure of Service A)
+            const failedIndex = chartData.series[0].data.findIndex(item => item.name === 'Service A');
+            if (failedIndex !== -1) {
+                chartData.series[0].data[failedIndex].itemStyle.color = '#ff4d4f';
+            }
+            
+            // Set cut service to orange
+            const cutIndex = chartData.series[0].data.findIndex(item => item.name === cutService);
+            if (cutIndex !== -1) {
+                chartData.series[0].data[cutIndex].itemStyle.color = '#fa8c16';
+            }
+            
+            // Show simulation result
+            const resultDiv = document.getElementById('simulationResult');
+            resultDiv.style.display = 'block';
+            
+            let savedServices = [];
+            let lostServices = [];
+            
+            if (cutService === 'Service B') {
+                savedServices = ['Service C', 'Service E'];
+                lostServices = ['Service D'];
+            } else if (cutService === 'Service C') {
+                savedServices = ['Service B', 'Service D'];
+                lostServices = ['Service E'];
+            } else {
+                savedServices = [];
+                lostServices = ['Service B', 'Service C', 'Service D', 'Service E'];
+            }
+            
+            resultDiv.innerHTML = `<h3>拦截模拟结果</h3>
+                <p>切断服务: ${cutService}</p>
+                <p>初始故障服务: Service A</p>
+                <p>保存的服务: ${savedServices.join(', ') || '无'}</p>
+                <p>丢失的服务: ${lostServices.join(', ')}</p>
+                <p>成功率: ${(savedServices.length / 4 * 100).toFixed(1)}%</p>`;
+            
+            chart.setOption(chartData);
+        });
+        
+        // Apply strategy button click
+        document.getElementById('applyStrategy').addEventListener('click', function() {
+            const service = document.getElementById('strategyService').value;
+            const type = document.getElementById('strategyType').value;
+            const value = document.getElementById('strategyValue').value;
+            
+            // Check for conflicts
+            const conflictAlert = document.createElement('div');
+            conflictAlert.className = 'conflict-alert';
+            
+            if (service === 'Service B') {
+                conflictAlert.innerHTML = `<h3>策略冲突</h3>
+                    <p>用户 user1 已为 Service B 设置了断路器策略</p>
+                    <p>您的修改将完全覆盖 user1 的策略</p>`;
+            } else {
+                conflictAlert.innerHTML = `<h3>策略应用成功</h3>
+                    <p>服务: ${service}</p>
+                    <p>策略类型: ${type}</p>
+                    <p>策略值: ${value}</p>`;
+            }
+            
+            const controlPanel = document.querySelector('.control-panel');
+            controlPanel.appendChild(conflictAlert);
+            
+            // Remove alert after 5 seconds
+            setTimeout(function() {
+                conflictAlert.remove();
+            }, 5000);
+        });
+    </script>
+</body>
+</html>
