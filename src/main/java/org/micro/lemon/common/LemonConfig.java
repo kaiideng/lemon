@@ -41,6 +41,10 @@ public class LemonConfig implements Serializable {
      */
     private int port = 8080;
     /**
+     * The console server port
+     */
+    private int consolePort = 8081;
+    /**
      * The hold model: true
      */
     private boolean hold = true;

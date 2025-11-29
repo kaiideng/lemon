@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>服务故障多米诺骨牌拦截面板</title>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Noto Sans SC', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        .header {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 16px;
+            padding: 24px 32px;
+            margin-bottom: 24px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+        }
+
+        .header h1 {
+            font-size: 28px;
+            font-weight: 700;
+            color: #2d3748;
+            margin-bottom: 8px;
+        }
+
+        .header p {
+            font-size: 14px;
+            color: #718096;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        .stat-card {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+        }
+
+        .stat-card .icon {
+            width: 48px;
+            height: 48px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 12px;
+        }
+
+        .stat-card .icon.success {
+            background: #c6f6d5;
+            color: #22543d;
+        }
+
+        .stat-card .icon.warning {
+            background: #feebc8;
+            color: #7c2d12;
+        }
+
+        .stat-card .icon.danger {
+            background: #fed7d7;
+            color: #742a2a;
+        }
+
+        .stat-card .icon.info {
+            background: #bee3f8;
+            color: #2c5282;
+        }
+
+        .stat-card .value {
+            font-size: 24px;
+            font-weight: 700;
+            color: #2d3748;
+            margin-bottom: 4px;
+        }
+
+        .stat-card .label {
+            font-size: 13px;
+            color: #718096;
+        }
+
+        .main-content {
+            display: grid;
+            grid-template-columns: 1fr 350px;
+            gap: 24px;
+        }
+
+        .panel {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 16px;
+            padding: 24px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+        }
+
+        .panel-title {
+            font-size: 18px;
+            font-weight: 600;
+            color: #2d3748;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .service-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+            gap: 12px;
+        }
+
+        .service-card {
+            background: #f7fafc;
+            border: 2px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 16px 12px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            position: relative;
+        }
+
+        .service-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        }
+
+        .service-card.active {
+            border-color: #4299e1;
+            background: #ebf8ff;
+        }
+
+        .service-card.failed {
+            border-color: #f56565;
+            background: #fff5f5;
+        }
+
+        .service-card.intercepted {
+            border-color: #ed8936;
+            background: #fffaf0;
+        }
+
+        .service-card .icon {
+            font-size: 24px;
+            margin-bottom: 8px;
+        }
+
+        .service-card .name {
+            font-size: 13px;
+            font-weight: 500;
+            color: #2d3748;
+        }
+
+        .dependency-chain {
+            margin-top: 20px;
+        }
+
+        .chain-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px;
+            background: #f7fafc;
+            border-radius: 8px;
+            margin-bottom: 8px;
+            transition: all 0.2s;
+        }
+
+        .chain-item:hover {
+            background: #edf2f7;
+        }
+
+        .chain-item .order {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background: #4299e1;
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        .chain-item .service-info {
+            flex: 1;
+        }
+
+        .chain-item .service-name {
+            font-size: 14px;
+            font-weight: 500;
+            color: #2d3748;
+        }
+
+        .chain-item .time {
+            font-size: 12px;
+            color: #718096;
+        }
+
+        .controls {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .btn {
+            padding: 12px 20px;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .btn-primary {
+            background: #4299e1;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: #3182ce;
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(66, 153, 225, 0.4);
+        }
+
+        .btn-warning {
+            background: #ed8936;
+            color: white;
+        }
+
+        .btn-warning:hover {
+            background: #dd6b20;
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(237, 137, 54, 0.4);
+        }
+
+        .btn-danger {
+            background: #f56565;
+            color: white;
+        }
+
+        .btn-danger:hover {
+            background: #e53e3e;
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(245, 101, 101, 0.4);
+        }
+
+        .simulation-result {
+            margin-top: 20px;
+            padding: 16px;
+            background: #f7fafc;
+            border-radius: 8px;
+        }
+
+        .result-title {
+            font-size: 14px;
+            font-weight: 600;
+            color: #2d3748;
+            margin-bottom: 12px;
+        }
+
+        .result-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 0;
+            font-size: 13px;
+        }
+
+        .result-item.success {
+            color: #38a169;
+        }
+
+        .result-item.failed {
+            color: #e53e3e;
+        }
+
+        .conflict-alert {
+            padding: 12px;
+            background: #fff5f5;
+            border: 1px solid #fc8181;
+            border-radius: 8px;
+            margin-bottom: 16px;
+        }
+
+        .conflict-alert .title {
+            font-size: 14px;
+            font-weight: 600;
+            color: #e53e3e;
+            margin-bottom: 8px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .conflict-alert .message {
+            font-size: 13px;
+            color: #c53030;
+            line-height: 1.5;
+        }
+
+        @media (max-width: 1024px) {
+            .main-content {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .service-grid {
+                grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+            }
+
+            .stats-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1><i class="fas fa-network-wired"></i> 服务故障多米诺骨牌拦截面板</h1>
+            <p>实时监控服务状态，预测故障传播路径，模拟拦截策略</p>
+        </div>
+
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="icon success">
+                    <i class="fas fa-check-circle"></i>
+                </div>
+                <div class="value" id="healthyCount">185</div>
+                <div class="label">健康服务</div>
+            </div>
+            <div class="stat-card">
+                <div class="icon danger">
+                    <i class="fas fa-times-circle"></i>
+                </div>
+                <div class="value" id="failedCount">15</div>
+                <div class="label">故障服务</div>
+            </div>
+            <div class="stat-card">
+                <div class="icon warning">
+                    <i class="fas fa-shield-alt"></i>
+                </div>
+                <div class="value" id="interceptedCount">8</div>
+                <div class="label">已拦截服务</div>
+            </div>
+            <div class="stat-card">
+                <div class="icon info">
+                    <i class="fas fa-project-diagram"></i>
+                </div>
+                <div class="value" id="dependencyChains">12</div>
+                <div class="label">活跃依赖链</div>
+            </div>
+        </div>
+
+        <div class="main-content">
+            <div class="panel">
+                <div class="panel-title">
+                    <i class="fas fa-server"></i>
+                    服务状态监控
+                </div>
+                <div class="service-grid" id="serviceGrid">
+                    <!-- 服务卡片将通过 JavaScript 动态生成 -->
+                </div>
+
+                <div class="dependency-chain" id="dependencyChain" style="display: none;">
+                    <div class="panel-title" style="margin-bottom: 12px; font-size: 16px;">
+                        <i class="fas fa-link"></i>
+                        故障传播路径
+                    </div>
+                    <!-- 依赖链项将通过 JavaScript 动态生成 -->
+                </div>
+            </div>
+
+            <div class="panel">
+                <div class="panel-title">
+                    <i class="fas fa-sliders-h"></i>
+                    拦截策略控制台
+                </div>
+
+                <div id="conflictAlert" style="display: none;">
+                    <div class="conflict-alert">
+                        <div class="title">
+                            <i class="fas fa-exclamation-triangle"></i>
+                            策略冲突警告
+                        </div>
+                        <div class="message" id="conflictMessage"></div>
+                    </div>
+                </div>
+
+                <div class="controls">
+                    <button class="btn btn-primary" onclick="simulateFailure()">
+                        <i class="fas fa-play"></i>
+                        模拟故障传播
+                    </button>
+                    <button class="btn btn-warning" onclick="simulateInterception()">
+                        <i class="fas fa-hand-paper"></i>
+                        模拟拦截效果
+                    </button>
+                    <button class="btn btn-danger" onclick="resetSimulation()">
+                        <i class="fas fa-redo"></i>
+                        重置模拟
+                    </button>
+                </div>
+
+                <div class="simulation-result" id="simulationResult" style="display: none;">
+                    <div class="result-title">模拟结果</div>
+                    <div id="resultContent"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 模拟服务数据
+        const services = [];
+        for (let i = 1; i <= 200; i++) {
+            services.push({
+                id: i,
+                name: `服务${i}`,
+                status: Math.random() > 0.075 ? 'healthy' : 'failed', // 7.5% 故障概率
+                dependencies: Math.floor(Math.random() * 5) // 0-4 个依赖
+            });
+        }
+
+        // 活跃服务
+        let activeService = null;
+
+        // 初始化服务网格
+        function initServiceGrid() {
+            const grid = document.getElementById('serviceGrid');
+            grid.innerHTML = '';
+
+            services.forEach(service => {
+                const card = document.createElement('div');
+                card.className = `service-card ${service.status}`;
+                card.onclick = () => selectService(service);
+
+                card.innerHTML = `
+                    <div class="icon">
+                        <i class="fas fa-server"></i>
+                    </div>
+                    <div class="name">${service.name}</div>
+                `;
+
+                grid.appendChild(card);
+            });
+
+            updateStats();
+        }
+
+        // 更新统计数据
+        function updateStats() {
+            const healthyCount = services.filter(s => s.status === 'healthy').length;
+            const failedCount = services.filter(s => s.status === 'failed').length;
+            const interceptedCount = services.filter(s => s.status === 'intercepted').length;
+
+            document.getElementById('healthyCount').textContent = healthyCount;
+            document.getElementById('failedCount').textContent = failedCount;
+            document.getElementById('interceptedCount').textContent = interceptedCount;
+        }
+
+        // 选择服务
+        function selectService(service) {
+            activeService = service;
+
+            // 更新服务卡片样式
+            document.querySelectorAll('.service-card').forEach(card => {
+                card.classList.remove('active');
+            });
+            event.target.closest('.service-card').classList.add('active');
+
+            // 显示依赖链
+            showDependencyChain(service);
+        }
+
+        // 显示依赖链
+        function showDependencyChain(service) {
+            const chainDiv = document.getElementById('dependencyChain');
+            chainDiv.style.display = 'block';
+            chainDiv.innerHTML = `
+                <div class="panel-title" style="margin-bottom: 12px; font-size: 16px;">
+                    <i class="fas fa-link"></i>
+                    故障传播路径 (${service.name})
+                </div>
+            `;
+
+            // 模拟依赖链数据
+            for (let i = 1; i <= 5; i++) {
+                const chainItem = document.createElement('div');
+                chainItem.className = 'chain-item';
+                chainItem.innerHTML = `
+                    <div class="order">${i}</div>
+                    <div class="service-info">
+                        <div class="service-name">服务${service.id + i}</div>
+                        <div class="time">预计故障时间: ${new Date(Date.now() + i * 3000).toLocaleTimeString()}</div>
+                    </div>
+                `;
+                chainDiv.appendChild(chainItem);
+            }
+        }
+
+        // 模拟故障传播
+        function simulateFailure() {
+            if (!activeService) {
+                alert('请先选择一个服务');
+                return;
+            }
+
+            // 模拟故障传播
+            const resultDiv = document.getElementById('simulationResult');
+            const contentDiv = document.getElementById('resultContent');
+
+            contentDiv.innerHTML = `
+                <div class="result-item failed">
+                    <i class="fas fa-times-circle"></i>
+                    <span>${activeService.name} 已故障</span>
+                </div>
+                <div class="result-item failed">
+                    <i class="fas fa-times-circle"></i>
+                    <span>服务${activeService.id + 1} 将在 3 秒后故障</span>
+                </div>
+                <div class="result-item failed">
+                    <i class="fas fa-times-circle"></i>
+                    <span>服务${activeService.id + 2} 将在 6 秒后故障</span>
+                </div>
+                <div class="result-item failed">
+                    <i class="fas fa-times-circle"></i>
+                    <span>服务${activeService.id + 3} 将在 9 秒后故障</span>
+                </div>
+            `;
+
+            resultDiv.style.display = 'block';
+        }
+
+        // 模拟拦截效果
+        function simulateInterception() {
+            if (!activeService) {
+                alert('请先选择一个服务');
+                return;
+            }
+
+            // 模拟拦截效果
+            const resultDiv = document.getElementById('simulationResult');
+            const contentDiv = document.getElementById('resultContent');
+
+            contentDiv.innerHTML = `
+                <div class="result-item warning">
+                    <i class="fas fa-hand-paper"></i>
+                    <span>已拦截 ${activeService.name}</span>
+                </div>
+                <div class="result-item success">
+                    <i class="fas fa-check-circle"></i>
+                    <span>服务${activeService.id - 1} 已保住</span>
+                </div>
+                <div class="result-item success">
+                    <i class="fas fa-check-circle"></i>
+                    <span>服务${activeService.id + 1} 已保住</span>
+                </div>
+                <div class="result-item failed">
+                    <i class="fas fa-times-circle"></i>
+                    <span>服务${activeService.id + 2} 将受到影响</span>
+                </div>
+            `;
+
+            resultDiv.style.display = 'block';
+
+            // 模拟策略冲突
+            if (Math.random() > 0.5) {
+                showConflictAlert();
+            }
+        }
+
+        // 显示策略冲突警告
+        function showConflictAlert() {
+            const alertDiv = document.getElementById('conflictAlert');
+            const messageDiv = document.getElementById('conflictMessage');
+
+            messageDiv.innerHTML = `
+                用户 "张三" 对服务${activeService.id + 1} 的保护策略与您的拦截策略冲突。\n\n\
+                您的策略: 拦截 ${activeService.name} 以保护服务${activeService.id - 1} 和服务${activeService.id + 1}\n\
+                张三的策略: 保护服务${activeService.id + 1} 不被拦截\n\n\
+                建议: 协调策略或选择其他拦截点。
+            `;
+
+            alertDiv.style.display = 'block';
+        }
+
+        // 重置模拟
+        function resetSimulation() {
+            activeService = null;
+            document.querySelectorAll('.service-card').forEach(card => {
+                card.classList.remove('active');
+            });
+            document.getElementById('dependencyChain').style.display = 'none';
+            document.getElementById('simulationResult').style.display = 'none';
+            document.getElementById('conflictAlert').style.display = 'none';
+        }
+
+        // 初始化页面
+        initServiceGrid();
+
+        // 模拟实时数据更新
+        setInterval(() => {
+            // 随机更新一些服务的状态
+            for (let i = 0; i < 5; i++) {
+                const randomIndex = Math.floor(Math.random() * services.length);
+                const service = services[randomIndex];
+
+                // 随机改变服务状态
+                const statuses = ['healthy', 'failed', 'intercepted'];
+                service.status = statuses[Math.floor(Math.random() * statuses.length)];
+            }
+
+            initServiceGrid();
+        }, 10000); // 每 10 秒更新一次
+    </script>
+</body>
+</html>

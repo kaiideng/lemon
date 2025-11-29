@@ -1,6 +1,7 @@
 package org.micro.lemon.server;
 
 import org.micro.lemon.common.LemonConfig;
+import org.micro.lemon.console.ConsoleServer;
 import org.micro.lemon.filter.LemonFactory;
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import io.netty.bootstrap.ServerBootstrap;
@@ -25,6 +26,7 @@ public class LemonServer {
     private EventLoopGroup bossGroup;
     private EventLoopGroup workerGroup;
     private LemonChannelInitializer channelInitializer;
+    private ConsoleServer consoleServer;
 
     /**
      * The initialize
@@ -53,6 +55,10 @@ public class LemonServer {
             channelFuture.addListener((future) -> log.info("The start server is success"));
             this.channel = channelFuture.channel();
 
+            // 启动控制台服务器
+            this.consoleServer = new ConsoleServer(lemonConfig);
+            this.consoleServer.start();
+
             Runtime.getRuntime().addShutdownHook(new Thread(LemonServer.this::destroy));
             if (lemonConfig.isHold()) {
                 channel.closeFuture().sync();
@@ -68,6 +74,12 @@ public class LemonServer {
     public void destroy() {
         try {
             log.info("The starting close server...");
+            
+            // 停止控制台服务器
+            if (consoleServer != null) {
+                consoleServer.stop();
+            }
+            
             if (channel != null) {
                 channel.close();
             }
