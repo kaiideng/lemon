@@ -51,6 +51,3 @@ services:
   - protocol: jsoup
     service: /baidu/**
     url: https://www.baidu.com
-  - protocol: dubbo
-    service: /hello/**
-    serviceName: org.micro.lemon.dubbo.GreetingsService

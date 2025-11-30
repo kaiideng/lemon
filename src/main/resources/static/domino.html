@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>服务故障多米诺骨牌拦截面板</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 30px;
+        }
+
+        .service-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 30px;
+        }
+
+        .service-card {
+            background-color: #fff;
+            border-radius: 8px;
+            padding: 15px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+            transition: all 0.3s ease;
+        }
+
+        .service-card:hover {
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
+        }
+
+        .service-card.up {
+            border-left: 5px solid #4CAF50;
+        }
+
+        .service-card.down {
+            border-left: 5px solid #f44336;
+        }
+
+        .service-card.warning {
+            border-left: 5px solid #FF9800;
+        }
+
+        .service-name {
+            font-size: 16px;
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+
+        .service-status {
+            font-size: 14px;
+            color: #666;
+            margin-bottom: 10px;
+        }
+
+        .service-strategy {
+            font-size: 12px;
+            color: #888;
+            margin-bottom: 10px;
+        }
+
+        .service-actions {
+            display: flex;
+            gap: 5px;
+        }
+
+        .btn {
+            padding: 5px 10px;
+            border: none;
+            border-radius: 4px;
+            font-size: 12px;
+            cursor: pointer;
+        }
+
+        .btn-primary {
+            background-color: #2196F3;
+            color: white;
+        }
+
+        .btn-warning {
+            background-color: #FF9800;
+            color: white;
+        }
+
+        .btn-danger {
+            background-color: #f44336;
+            color: white;
+        }
+
+        .btn-info {
+            background-color: #00BCD4;
+            color: white;
+        }
+
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            overflow: auto;
+            background-color: rgba(0, 0, 0, 0.4);
+        }
+
+        .modal-content {
+            background-color: #fefefe;
+            margin: 15% auto;
+            padding: 20px;
+            border: 1px solid #888;
+            width: 80%;
+            max-width: 600px;
+            border-radius: 8px;
+        }
+
+        .close {
+            color: #aaa;
+            float: right;
+            font-size: 28px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .close:hover,
+        .close:focus {
+            color: black;
+            text-decoration: none;
+            cursor: pointer;
+        }
+
+        .simulation-result {
+            margin-top: 20px;
+            padding: 15px;
+            background-color: #f5f5f5;
+            border-radius: 4px;
+        }
+
+        .impact-event {
+            margin-bottom: 10px;
+            padding: 10px;
+            background-color: #fff;
+            border-radius: 4px;
+            border-left: 5px solid #f44336;
+        }
+
+        .conflict-list {
+            margin-top: 20px;
+            padding: 15px;
+            background-color: #fff3e0;
+            border-radius: 4px;
+            border-left: 5px solid #FF9800;
+        }
+
+        .conflict-item {
+            margin-bottom: 8px;
+            padding: 5px;
+            background-color: #ffebee;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>服务故障多米诺骨牌拦截面板</h1>
+
+        <div class="service-grid" id="serviceGrid"></div>
+
+        <!-- 模拟多米诺效应模态框 -->
+        <div id="simulationModal" class="modal">
+            <div class="modal-content">
+                <span class="close">&times;</span>
+                <h2>多米诺效应模拟结果</h2>
+                <div id="simulationResult"></div>
+            </div>
+        </div>
+
+        <!-- 保护策略设置模态框 -->
+        <div id="strategyModal" class="modal">
+            <div class="modal-content">
+                <span class="close">&times;</span>
+                <h2>设置保护策略</h2>
+                <input type="hidden" id="selectedServiceId">
+                <div>
+                    <label for="strategySelect">选择策略:</label>
+                    <select id="strategySelect">
+                        <option value="NONE">无</option>
+                        <option value="ISOLATE">隔离</option>
+                        <option value="DEGRADE">降级</option>
+                        <option value="CIRCUIT_BREAKER">熔断</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="userInput">操作人:</label>
+                    <input type="text" id="userInput" required>
+                </div>
+                <button class="btn btn-primary" id="saveStrategyBtn">保存</button>
+                <div id="conflictResult"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let ws;
+        let services = [];
+
+        // 初始化WebSocket连接
+        function initWebSocket() {
+            ws = new WebSocket('ws://localhost:8081/ws');
+
+            ws.onopen = function() {
+                console.log('WebSocket连接已建立');
+                // 请求所有服务信息
+                ws.send(JSON.stringify({type: 'getAllServices'}));
+            };
+
+            ws.onmessage = function(event) {
+                const message = JSON.parse(event.data);
+                handleMessage(message);
+            };
+
+            ws.onerror = function(error) {
+                console.error('WebSocket错误:', error);
+            };
+
+            ws.onclose = function() {
+                console.log('WebSocket连接已关闭');
+                // 5秒后重连
+                setTimeout(initWebSocket, 5000);
+            };
+        }
+
+        // 处理WebSocket消息
+        function handleMessage(message) {
+            switch (message.type) {
+                case 'allServices':
+                    services = message.data;
+                    renderServiceGrid();
+                    break;
+                case 'dominoSimulationResult':
+                    displaySimulationResult(message.data);
+                    break;
+                case 'optimalCutService':
+                    displayOptimalCutService(message.data);
+                    break;
+                case 'strategyUpdateResult':
+                    displayStrategyUpdateResult(message.data);
+                    break;
+                case 'error':
+                    alert('错误: ' + message.data);
+                    break;
+                default:
+                    console.warn('未知消息类型:', message.type);
+            }
+        }
+
+        // 渲染服务网格
+        function renderServiceGrid() {
+            const serviceGrid = document.getElementById('serviceGrid');
+            serviceGrid.innerHTML = '';
+
+            services.forEach(service => {
+                const serviceCard = document.createElement('div');
+                serviceCard.className = `service-card ${service.status.toLowerCase()}`;
+
+                const serviceName = document.createElement('div');
+                serviceName.className = 'service-name';
+                serviceName.textContent = service.name;
+
+                const serviceStatus = document.createElement('div');
+                serviceStatus.className = 'service-status';
+                serviceStatus.textContent = `状态: ${service.status}`;
+
+                const serviceStrategy = document.createElement('div');
+                serviceStrategy.className = 'service-strategy';
+                serviceStrategy.textContent = `策略: ${service.protectionStrategy || '无'}`;
+
+                const serviceActions = document.createElement('div');
+                serviceActions.className = 'service-actions';
+
+                const simulateBtn = document.createElement('button');
+                simulateBtn.className = 'btn btn-warning';
+                simulateBtn.textContent = '模拟故障';
+                simulateBtn.onclick = () => simulateDominoEffect(service.id);
+
+                const impactBtn = document.createElement('button');
+                impactBtn.className = 'btn btn-info';
+                impactBtn.textContent = '影响链';
+                impactBtn.onclick = () => showImpactChain(service.id);
+
+                const strategyBtn = document.createElement('button');
+                strategyBtn.className = 'btn btn-primary';
+                strategyBtn.textContent = '设置策略';
+                strategyBtn.onclick = () => showStrategyModal(service.id);
+
+                serviceActions.appendChild(simulateBtn);
+                serviceActions.appendChild(impactBtn);
+                serviceActions.appendChild(strategyBtn);
+
+                serviceCard.appendChild(serviceName);
+                serviceCard.appendChild(serviceStatus);
+                serviceCard.appendChild(serviceStrategy);
+                serviceCard.appendChild(serviceActions);
+
+                serviceGrid.appendChild(serviceCard);
+            });
+        }
+
+        // 模拟多米诺效应
+        function simulateDominoEffect(serviceId) {
+            ws.send(JSON.stringify({type: 'simulateDominoEffect', data: {serviceId}}));
+        }
+
+        // 显示模拟结果
+        function displaySimulationResult(result) {
+            const simulationResult = document.getElementById('simulationResult');
+            simulationResult.innerHTML = '';
+
+            if (result.impactEvents && result.impactEvents.length > 0) {
+                const failedService = services.find(s => s.id === result.failedServiceId);
+                const title = document.createElement('h3');
+                title.textContent = `服务 ${failedService ? failedService.name : result.failedServiceId} 故障后的多米诺效应`;
+                simulationResult.appendChild(title);
+
+                const eventList = document.createElement('div');
+                eventList.className = 'simulation-result';
+
+                result.impactEvents.forEach(event => {
+                    const service = services.find(s => s.id === event.serviceId);
+                    const impactEvent = document.createElement('div');
+                    impactEvent.className = 'impact-event';
+
+                    const serviceName = document.createElement('div');
+                    serviceName.textContent = `服务: ${service ? service.name : event.serviceId}`;
+
+                    const impactTime = document.createElement('div');
+                    impactTime.textContent = `影响时间: ${new Date(event.impactTime).toLocaleString()}`;
+
+                    const reason = document.createElement('div');
+                    reason.textContent = `原因: ${event.reason}`;
+
+                    impactEvent.appendChild(serviceName);
+                    impactEvent.appendChild(impactTime);
+                    impactEvent.appendChild(reason);
+                    eventList.appendChild(impactEvent);
+                });
+
+                simulationResult.appendChild(eventList);
+
+                // 查找最优拦截服务
+                ws.send(JSON.stringify({type: 'findOptimalCutService', data: {serviceId: result.failedServiceId}}));
+            } else {
+                const noImpact = document.createElement('p');
+                noImpact.textContent = '该服务故障不会影响其他服务';
+                simulationResult.appendChild(noImpact);
+            }
+
+            // 显示模态框
+            document.getElementById('simulationModal').style.display = 'block';
+        }
+
+        // 显示最优拦截服务
+        function displayOptimalCutService(serviceId) {
+            const simulationResult = document.getElementById('simulationResult');
+            const optimalCutDiv = document.createElement('div');
+            optimalCutDiv.style.marginTop = '20px';
+            optimalCutDiv.style.padding = '15px';
+            optimalCutDiv.style.backgroundColor = '#e3f2fd';
+            optimalCutDiv.style.borderRadius = '4px';
+            optimalCutDiv.style.borderLeft = '5px solid #2196F3';
+
+            if (serviceId) {
+                const service = services.find(s => s.id === serviceId);
+                optimalCutDiv.innerHTML = `
+                    <h4>最优拦截服务</h4>
+                    <p>建议拦截服务: ${service ? service.name : serviceId}</p>
+                    <p>拦截该服务可以最大程度减少故障影响范围</p>
+                `;
+            } else {
+                optimalCutDiv.innerHTML = `
+                    <h4>最优拦截服务</h4>
+                    <p>没有找到合适的拦截服务</p>
+                `;
+            }
+
+            simulationResult.appendChild(optimalCutDiv);
+        }
+
+        // 显示影响链
+        function showImpactChain(serviceId) {
+            ws.send(JSON.stringify({type: 'getImpactChain', data: {serviceId}}));
+        }
+
+        // 显示策略设置模态框
+        function showStrategyModal(serviceId) {
+            document.getElementById('selectedServiceId').value = serviceId;
+            document.getElementById('strategyModal').style.display = 'block';
+        }
+
+        // 保存保护策略
+        function saveProtectionStrategy() {
+            const serviceId = document.getElementById('selectedServiceId').value;
+            const strategy = document.getElementById('strategySelect').value;
+            const user = document.getElementById('userInput').value;
+
+            if (!user) {
+                alert('请输入操作人');
+                return;
+            }
+
+            ws.send(JSON.stringify({type: 'updateProtectionStrategy', data: {serviceId, strategy, user}}));
+        }
+
+        // 显示策略更新结果
+        function displayStrategyUpdateResult(conflicts) {
+            const conflictResult = document.getElementById('conflictResult');
+            conflictResult.innerHTML = '';
+
+            if (conflicts && conflicts.length > 0) {
+                const conflictList = document.createElement('div');
+                conflictList.className = 'conflict-list';
+                conflictList.innerHTML = '<h4>策略冲突警告</h4>';
+
+                conflicts.forEach(conflict => {
+                    const conflictItem = document.createElement('div');
+                    conflictItem.className = 'conflict-item';
+                    conflictItem.textContent = `${conflict.conflictReason} (影响用户: ${conflict.affectedUser})`;
+                    conflictList.appendChild(conflictItem);
+                });
+
+                conflictResult.appendChild(conflictList);
+            } else {
+                const successMessage = document.createElement('div');
+                successMessage.style.marginTop = '20px';
+                successMessage.style.padding = '15px';
+                successMessage.style.backgroundColor = '#e8f5e8';
+                successMessage.style.borderRadius = '4px';
+                successMessage.style.borderLeft = '5px solid #4CAF50';
+                successMessage.textContent = '策略设置成功';
+                conflictResult.appendChild(successMessage);
+
+                // 关闭模态框
+                setTimeout(() => {
+                    document.getElementById('strategyModal').style.display = 'none';
+                    // 请求更新后的服务信息
+                    ws.send(JSON.stringify({type: 'getAllServices'}));
+                }, 2000);
+            }
+        }
+
+        // 关闭模态框
+        function closeModal(modalId) {
+            document.getElementById(modalId).style.display = 'none';
+        }
+
+        // 初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            initWebSocket();
+
+            // 关闭按钮事件
+            document.querySelectorAll('.close').forEach(closeBtn => {
+                closeBtn.onclick = function() {
+                    const modal = this.closest('.modal');
+                    modal.style.display = 'none';
+                };
+            });
+
+            // 点击模态框外部关闭
+            window.onclick = function(event) {
+                if (event.target.classList.contains('modal')) {
+                    event.target.style.display = 'none';
+                }
+            };
+
+            // 保存策略按钮事件
+            document.getElementById('saveStrategyBtn').onclick = saveProtectionStrategy;
+        });
+    </script>
+</body>
+</html>
